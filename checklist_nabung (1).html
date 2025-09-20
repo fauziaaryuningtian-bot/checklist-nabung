@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Checklist Nabung — Rp5.000/hari</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#fff;--accent:#2563eb;--muted:#6b7280}
+    body{font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);margin:0;padding:24px;color:#0f172a}
+    .container{max-width:900px;margin:0 auto}
+    .card{background:var(--card);padding:18px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.06);margin-bottom:16px}
+    h1{font-size:20px;margin:0 0 6px}
+    p.small{color:var(--muted);margin:0 0 12px}
+    .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+    .stat{padding:12px;border-radius:8px;background:#f1f5f9;text-align:center}
+    .progress{height:12px;background:#e6eefc;border-radius:999px;overflow:hidden}
+    .bar{height:100%;background:var(--accent);width:0}
+    ul{list-style:none;padding:0;margin:0}
+    li{display:flex;align-items:center;justify-content:space-between;padding:10px 8px;border-bottom:1px solid #eef2f7}
+    label{display:flex;align-items:center;gap:10px}
+    input[type=checkbox]{width:18px;height:18px}
+    .muted{color:var(--muted);font-size:13px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    button{background:var(--accent);color:#fff;border:0;padding:8px 12px;border-radius:8px;cursor:pointer}
+    button.ghost{background:#fff;color:var(--accent);border:1px solid #dbeafe}
+    .smallbtn{padding:6px 8px;font-size:13px}
+    .footer{color:var(--muted);font-size:13px;margin-top:8px}
+    input[type=file]{display:none}
+    @media (max-width:720px){.grid{grid-template-columns:repeat(2,1fr)}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="card">
+      <h1>Checklist Nabung — Rp5.000 / hari</h1>
+      <p class="small">Periode otomatis terisi (21 Sep 2025 — 2 Jan 2026). Centang setiap hari setelah menabung. Data tersimpan di browsermu. Notifikasi harian aktif bila kamu izinkan.</p>
+
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+        <div style="min-width:180px">
+          <div class="muted">Target</div>
+          <strong id="target">Rp500.000</strong>
+        </div>
+        <div style="min-width:180px">
+          <div class="muted">Tabungan awal</div>
+          <strong id="initial">Rp12.000</strong>
+        </div>
+        <div style="min-width:180px">
+          <div class="muted">Setiap hari</div>
+          <strong id="daily">Rp5.000</strong>
+        </div>
+        <div style="flex:1">
+          <div class="muted">Progress</div>
+          <div class="progress" style="margin-top:6px"><div id="bar" class="bar"></div></div>
+        </div>
+      </div>
+
+      <div class="grid" style="margin-bottom:12px">
+        <div class="stat">
+          <div class="muted">Hari total</div>
+          <div id="totalDays">0</div>
+        </div>
+        <div class="stat">
+          <div class="muted">Hari sudah dicentang</div>
+          <div id="checkedDays">0</div>
+        </div>
+        <div class="stat">
+          <div class="muted">Terkumpul</div>
+          <div id="collected">Rp0</div>
+        </div>
+        <div class="stat">
+          <div class="muted">Sisa sampai target</div>
+          <div id="remaining">Rp0</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px" class="controls">
+        <button id="checkToday">Centang Hari Ini</button>
+        <button id="uncheckAll" class="ghost smallbtn">Kosongkan Semua</button>
+        <button id="exportBtn" class="ghost smallbtn">Export (simpan)</button>
+        <label for="importFile" class="ghost smallbtn" style="cursor:pointer">Import</label>
+        <input id="importFile" type="file" accept="application/json">
+        <button id="printBtn" class="ghost smallbtn">Print</button>
+        <button id="notifyBtn" class="ghost smallbtn">Aktifkan Notifikasi</button>
+      </div>
+
+    </div>
+
+    <div class="card">
+      <h2 style="margin:0 0 8px">Daftar Hari (klik centang tiap hari)</h2>
+      <ul id="daysList"></ul>
+      <div class="footer">Tips: kalau pakai HP, simpan halaman ini di homescreen untuk akses cepat. Data tersimpan di browser pada perangkat ini.</div>
+    </div>
+  </div>
+
+  <script>
+    // Config
+    const START = new Date(2025,8,21); // bulan 0-index -> 8 = September
+    const END = new Date(2026,0,2); // 0 = Januari
+    const DAILY = 5000;
+    const INITIAL = 12000;
+    const TARGET = 500000;
+    const STORAGE_KEY = 'savings-checklist-2025-09-21-2026-01-02';
+
+    const fmt = n => 'Rp' + n.toLocaleString('id-ID');
+    function daysBetween(a,b){ const ms = 24*3600*1000; return Math.round((b - a)/ms) + 1; }
+
+    const totalDays = daysBetween(START, END);
+    const dates = [];
+    for(let i=0;i<totalDays;i++){
+      const d = new Date(START.getTime() + i*24*3600*1000);
+      const label = d.toLocaleDateString('id-ID', {weekday:'short', day:'2-digit', month:'short', year:'numeric'});
+      dates.push({date:d,label});
+    }
+
+    const daysList = document.getElementById('daysList');
+    const totalDaysEl = document.getElementById('totalDays');
+    const checkedDaysEl = document.getElementById('checkedDays');
+    const collectedEl = document.getElementById('collected');
+    const remainingEl = document.getElementById('remaining');
+    const barEl = document.getElementById('bar');
+
+    let state = {checks: Array(totalDays).fill(false)};
+    function load(){
+      try{
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if(raw) state = JSON.parse(raw);
+      }catch(e){}
+    }
+    function save(){
+      try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }catch(e){}
+    }
+
+    function render(){
+      daysList.innerHTML = '';
+      dates.forEach((d,i)=>{
+        const li = document.createElement('li');
+        const label = document.createElement('label');
+        const chk = document.createElement('input'); chk.type='checkbox'; chk.checked = !!state.checks[i]; chk.dataset.idx = i;
+        chk.addEventListener('change', ev=>{ state.checks[i] = ev.target.checked; save(); updateStats(); });
+        const spanDate = document.createElement('span'); spanDate.textContent = d.label;
+        label.appendChild(chk); label.appendChild(spanDate);
+        li.appendChild(label);
+        const amount = document.createElement('div'); amount.className='muted'; amount.textContent = fmt(DAILY);
+        li.appendChild(amount);
+        daysList.appendChild(li);
+      });
+      updateStats();
+    }
+
+    function updateStats(){
+      const checkedCount = state.checks.filter(Boolean).length;
+      const collected = INITIAL + checkedCount * DAILY;
+      const remaining = Math.max(0, TARGET - collected);
+      const pct = Math.min(100, Math.round((collected / TARGET) * 100));
+      totalDaysEl.textContent = totalDays;
+      checkedDaysEl.textContent = checkedCount;
+      collectedEl.textContent = fmt(collected);
+      remainingEl.textContent = fmt(remaining);
+      barEl.style.width = pct + '%';
+    }
+
+    document.getElementById('checkToday').addEventListener('click', ()=>{
+      const today = new Date(); today.setHours(0,0,0,0);
+      let idx = -1;
+      for(let i=0;i<dates.length;i++){
+        const d = new Date(dates[i].date); d.setHours(0,0,0,0);
+        if(d.getTime() === today.getTime()){ idx = i; break; }
+      }
+      if(idx===-1){ alert('Hari ini tidak ada dalam periode.'); return; }
+      state.checks[idx] = true; save(); render();
+    });
+
+    document.getElementById('uncheckAll').addEventListener('click', ()=>{
+      if(!confirm('Kosongkan semua centang?')) return;
+      state.checks = Array(totalDays).fill(false); save(); render();
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      const data = JSON.stringify(state);
+      const blob = new Blob([data],{type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'savings-checklist-backup.json'; a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    document.getElementById('importFile').addEventListener('change', (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      const r = new FileReader();
+      r.onload = ()=>{
+        try{
+          const parsed = JSON.parse(r.result);
+          if(Array.isArray(parsed.checks) && parsed.checks.length === totalDays){ state = parsed; save(); render(); alert('Import berhasil'); }
+          else alert('File tidak valid.');
+        }catch(err){ alert('Format file salah.'); }
+      };
+      r.readAsText(f);
+    });
+
+    document.getElementById('printBtn').addEventListener('click', ()=>{ window.print(); });
+
+    // Notifikasi
+    async function showNotification(){
+      if(Notification.permission !== 'granted') return;
+      const today = new Date().toLocaleDateString('id-ID',{weekday:'long',day:'2-digit',month:'long'});
+      new Notification('Waktunya nabung!', { body: 'Jangan lupa sisihkan Rp5.000 untuk tabungan hari ini ('+today+').' });
+    }
+
+    document.getElementById('notifyBtn').addEventListener('click', async ()=>{
+      if(Notification.permission === 'default'){
+        await Notification.requestPermission();
+      }
+      if(Notification.permission === 'granted'){
+        alert('Notifikasi harian aktif. Akan muncul setiap 24 jam setelah halaman dibuka.');
+        setInterval(showNotification, 24*60*60*1000);
+        showNotification();
+      } else {
+        alert('Notifikasi diblokir oleh browser.');
+      }
+    });
+
+    load(); render();
+  </script>
+</body>
+</html>
